@@ -29,6 +29,13 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font-sign);font-siz
 .rname{font-weight:800;font-size:1.05rem;letter-spacing:.01em}
 .rsub{color:var(--muted);font-size:.85rem}
 
+.routes{display:flex;flex-wrap:wrap;gap:6px}
+.routes a{display:flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--rule);border-radius:999px;color:var(--muted);text-decoration:none;font-size:.8rem;font-weight:600}
+.routes a:hover{border-color:var(--muted);color:var(--ink)}
+.routes a[aria-current]{color:var(--ink);border-color:var(--ink)}
+.routes a:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.routes .sw{width:9px;height:9px;border-radius:50%;flex:none}
+
 .eyebrow{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
 .headline{margin:4px 0 2px;font-size:clamp(1.3rem,1.9vw,2rem);font-weight:800;line-height:1.05;text-wrap:balance}
 .sub{color:var(--muted);font-size:1rem}
@@ -52,7 +59,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font-sign);font-siz
 .lbl.done{fill:var(--muted)}
 .lbl.here,.lbl.next{font-weight:800}
 .note{fill:var(--muted);font-family:var(--font-sign);font-size:15px;font-style:italic;letter-spacing:.05em}
-.train .core{fill:var(--signal);stroke:var(--panel);stroke-width:3}
+.trk-idle{fill:none;stroke-width:7;stroke-linecap:round;opacity:.3}
+.dot-idle{fill:var(--panel);stroke:var(--muted);stroke-width:2;opacity:.6}
+.train .core{fill:var(--train,var(--signal));stroke:var(--panel);stroke-width:3}
 .train .halo{fill:var(--signal);opacity:.25}
 .train.moving .halo{animation:pulse 1.6s ease-out infinite}
 @keyframes pulse{0%{r:10;opacity:.45}100%{r:24;opacity:0}}

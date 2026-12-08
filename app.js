@@ -58,8 +58,71 @@
   }
 
   // ---------- map ----------
-  const geo = stations.every(s => s.shape) ? stations.map(s => s.shape) : null;
+  // Real-geography map: project station coordinates to map units (KM units per kilometre).
+  const NET = window.NETWORK, KM = 40;
+  const proj = ([lat, lon]) => [(lon + 123.25) * Math.cos(49.23 * Math.PI / 180) * 111.32 * KM, (49.32 - lat) * 111.32 * KM];
+  const netXY = NET && R.line ? Object.fromEntries(Object.entries(NET.coords).map(([k, v]) => [k, proj(v)])) : null;
+  const useNet = !!netXY && stations.every(s => netXY[s.name]);
+  const geo = useNet ? stations.map(s => netXY[s.name])
+    : stations.every(s => s.shape) ? stations.map(s => s.shape) : null;
   const STRIP = { W: 1000, PADL: 60, PADR: 60, Y: 60 };
+  const segKey = (a, b) => a < b ? a + "|" + b : b + "|" + a;
+  // The rest of the network, drawn faintly. Track this route shares with another line is drawn side by side.
+  function networkLayer() {
+    const onRoute = new Set(stations.slice(1).map((s, i) => segKey(stations[i].name, s.name)));
+    const routeStations = new Set(stations.map(s => s.name));
+    let h = "";
+    NET.lines.forEach(L => {
+      const color = NET.colors[L.line] || "#888";
+      L.stations.slice(1).forEach((s, i) => {
+        const k = segKey(L.stations[i], s);
+        if (L.line === R.line && onRoute.has(k)) return;          // drawn by the route itself
+        const a = netXY[L.stations[i]], b = netXY[s];
+        let ox = 0, oy = 0;
+        if (onRoute.has(k)) {                                    // shared with this route: sit alongside it
+          const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, o = 10 * (L.stations[i] < s ? 1 : -1);
+          ox = -dy / len * o; oy = dx / len * o;
+        }
+        h += `<line class="trk-idle" stroke="${color}" x1="${(a[0] + ox).toFixed(1)}" y1="${(a[1] + oy).toFixed(1)}" x2="${(b[0] + ox).toFixed(1)}" y2="${(b[1] + oy).toFixed(1)}"/>`;
+      });
+    });
+    const seen = new Set();
+    NET.lines.forEach(L => L.stations.forEach(name => {
+      if (routeStations.has(name) || seen.has(name)) return;
+      seen.add(name);
+      const [x, y] = netXY[name];
+      h += `<circle class="dot-idle" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5"/>`;
+    }));
+    return h;
+  }
+  // Label placement for the real-geography map: try spots around each station and keep the one
+  // that overlaps least with labels already placed, the track and other stations.
+  const FS = 24, CW = FS * 0.55;
+  function placeLabels() {
+    const obstacles = [];
+    const seg = (a, b, w) => { const m = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); for (let k = 0; k <= m; k++) { const f = k / m; obstacles.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, w]); } };
+    NET.lines.forEach(L => L.stations.slice(1).forEach((s, i) => seg(netXY[L.stations[i]], netXY[s], 1)));
+    geo.slice(1).forEach((p, i) => seg(geo[i], p, 3));
+    Object.values(netXY).forEach(p => obstacles.push([p[0], p[1], 4]));
+    const placed = [];
+    return stations.map((st, i) => {
+      const p = geo[i], w = st.name.length * CW;
+      let best = null;
+      for (const r of [20, 34, 52]) for (let k = 0; k < 16; k++) {
+        const ang = k * Math.PI / 8, ux = Math.cos(ang), uy = Math.sin(ang);
+        const anchor = ux > .38 ? "start" : ux < -.38 ? "end" : "middle";
+        const x = p[0] + ux * r, y = p[1] + uy * r + (uy > .38 ? FS * .7 : uy < -.38 ? 0 : FS * .35);
+        const x0 = anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2;
+        const b = [x0, y - FS * .78, x0 + w, y + FS * .22];
+        let score = (r - 20) * .6 + (anchor === "middle" ? 3 : 0);
+        for (const q of placed) { const ox = Math.min(b[2], q[2]) - Math.max(b[0], q[0]), oy = Math.min(b[3], q[3]) - Math.max(b[1], q[1]); if (ox > 0 && oy > 0) score += ox * oy * .4 + 60; }
+        for (const [ox, oy, wt] of obstacles) if (ox > b[0] - 4 && ox < b[2] + 4 && oy > b[1] - 4 && oy < b[3] + 4) score += wt;
+        if (!best || score < best.score) best = { score, x, y, anchor, b };
+      }
+      placed.push(best.b);
+      return best;
+    });
+  }
   function xy(pos) {
     const p = Math.max(0, Math.min(n - 1, pos));
     if (!geo) return [STRIP.PADL + p * (STRIP.W - STRIP.PADL - STRIP.PADR) / (n - 1), STRIP.Y];
@@ -72,7 +135,9 @@
     let h = "";
     const pts = stations.map((_, i) => xy(i).join(",")).join(" ");
     svg.setAttribute("viewBox", "0 0 1000 600");
+    if (useNet) h += networkLayer();
     h += `<polyline class="track" points="${pts}"/><polyline class="spent" id="spent" points=""/>`;
+    const labels = useNet ? placeLabels() : null;
     (R.landmarks || []).forEach(l => {
       const [a, b] = l.between.map(xy);
       h += `<text class="note" x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2 + (l.dy || 0)}" text-anchor="middle">${esc(l.text)}</text>`;
@@ -80,7 +145,10 @@
     stations.forEach((s, i) => {
       const [x, y] = xy(i);
       h += `<circle class="dot" id="d${i}" cx="${x}" cy="${y}" r="7.5"/>`;
-      if (geo) {
+      if (labels) {
+        const L = labels[i];
+        h += `<text class="lbl" id="l${i}" x="${L.x.toFixed(1)}" y="${L.y.toFixed(1)}" text-anchor="${L.anchor}">${esc(s.name)}</text>`;
+      } else if (geo) {
         const [anchor, dx, dy] = LP[geo[i][2]] || LP.E;
         h += `<text class="lbl" id="l${i}" x="${x + dx}" y="${y + dy}" text-anchor="${anchor}">${esc(s.name)}</text>`;
       } else {
@@ -240,6 +308,14 @@
   $("routeSub").textContent = R.subtitle || "";
   $("credit").textContent = R.credit || "";
   if (R.color) document.documentElement.style.setProperty("--line", R.color);
+  if (R.trainColor) document.documentElement.style.setProperty("--train", R.trainColor);
+  // Ride switcher (only shown when there's more than one route)
+  if (ids.length > 1) {
+    $("routes").innerHTML = ids.map(id => {
+      const r = window.ROUTES[id];
+      return `<a href="#${id}"${id === routeId ? ' aria-current="page"' : ""}><span class="sw" style="background:${esc(r.color || "#888")}"></span>${esc(r.name)}</a>`;
+    }).join("");
+  } else $("routes").hidden = true;
   showOffset();
   buildMap();
   (function loop() { render(); requestAnimationFrame(loop); })();

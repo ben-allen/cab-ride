@@ -36,9 +36,19 @@ Then open http://localhost:8000.
   - *Set arrival here* / *Set departure here* fix a single stop using the video's current position.
   - Adjustments are saved in your browser. *Restore original times* undoes them.
 
+- **Switch rides** with the buttons under the route name, or open `…/#expo` or `…/#millennium` directly.
+
+## The map
+
+Routes with a `line` field are drawn from real station locations (`window.NETWORK` in `routes.js`),
+with the rest of the SkyTrain network shown faintly, so lines cross where they actually do.
+Track shared with another line (Production Way–University to Lougheed) is drawn side by side.
+
 ## Adding a route
 
 Add another entry to `window.ROUTES` in `routes.js` with its own key, then open `…/#<key>`.
 The first route in the file is the default. Each station needs `arr` and `dep` in seconds
-(the last station's `dep` is `null`). The `shape` coordinates are optional; without them
-the map is drawn as a straight strip.
+(the last station's `dep` is `null`). Set `line` to a line in `window.NETWORK` and use the
+station names from `NETWORK.coords` to get the real-geography map; otherwise a hand-drawn
+`shape` per station is used, and without either the map is a straight strip. A new city or
+line needs its station coordinates and runs of track added to `NETWORK`.
